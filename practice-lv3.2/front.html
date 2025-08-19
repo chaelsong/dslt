@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Demo — Qdrant × Solar</title>
+<style>
+:root{
+  --bg:#0b0f17;--panel:#121826;--panel-2:#0f1522;--text:#e9eefb;--muted:#a9b3c9;
+  --user:#2a5bd7;--asst:#1e9e5e;--bubble:#111826;--accent:#6aa3ff;--mark:#ffec80;
+  --border:rgba(255,255,255,.08);--shadow:0 10px 30px rgba(0,0,0,.35)
+}
+.light{
+  --bg:#f6f7fb;--panel:#ffffff;--panel-2:#f1f4fb;--text:#0c162c;--muted:#4a5672;
+  --user:#2a5bd7;--asst:#0a8c59;--bubble:#ffffff;--accent:#2a5bd7;--mark:#fff3a6;
+  --border:rgba(0,0,0,.08);--shadow:0 10px 25px rgba(24,39,75,.1)
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:radial-gradient(1200px 700px at 20% -10%, #1b2a4a 0, transparent 60%),
+  radial-gradient(900px 600px at 100% 0, #10253f 0, transparent 60%), var(--bg);
+  color:var(--text);font:15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+.container{max-width:980px;margin:0 auto;padding:18px}
+.header{
+  position:sticky;top:0;z-index:3;backdrop-filter:blur(10px);
+  background:linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,0)) ;
+  padding:12px 0 8px
+}
+.nav{
+  display:flex;gap:12px;align-items:center;justify-content:space-between
+}
+.brand{display:flex;gap:10px;align-items:center}
+.brand .logo{width:28px;height:28px;border-radius:8px;background:
+  conic-gradient(from 0deg, #2a5bd7, #1e9e5e, #8b5cf6, #2a5bd7);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.brand h1{font-size:16px;margin:0}
+.badge{font-size:12px;color:var(--muted);padding:2px 8px;border:1px solid var(--border);border-radius:999px}
+.tools{display:flex;gap:8px;align-items:center}
+.btn{
+  border:1px solid var(--border);background:linear-gradient(180deg,var(--panel),var(--panel-2));
+  color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer;
+  box-shadow:var(--shadow);transition:.15s ease;display:inline-flex;gap:8px;align-items:center
+}
+.btn:hover{transform:translateY(-1px)}
+.btn.secondary{background:var(--panel-2)}
+.btn.ghost{background:transparent;border-color:var(--border);box-shadow:none}
+.switch{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.switch input{appearance:none;width:42px;height:24px;border-radius:999px;background:var(--panel-2);position:relative;outline:none;border:1px solid var(--border);cursor:pointer}
+.switch input:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s}
+.switch input:checked{background:#2a5bd7}
+.switch input:checked:after{left:22px}
+.main{
+  display:grid;grid-template-rows:1fr auto;gap:14px;height:calc(100vh - 86px)
+}
+.chat{
+  background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));
+  border:1px solid var(--border);border-radius:16px;padding:14px;overflow:auto;scroll-behavior:smooth
+}
+.msg{display:flex;gap:10px;margin:10px 0}
+.msg .avatar{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;
+  background:linear-gradient(180deg, #1b2440, #0f1522);border:1px solid var(--border)}
+.msg.user .avatar{background:linear-gradient(180deg, #1f3a7a,#0f1a3a)}
+.msg.asst .avatar{background:linear-gradient(180deg, #0f3b2a,#0a2018)}
+.bubble{
+  background:var(--bubble);border:1px solid var(--border);padding:12px 14px;border-radius:14px;
+  box-shadow:var(--shadow);max-width:78%;position:relative
+}
+.msg.user .bubble{border-left:3px solid var(--user)}
+.msg.asst .bubble{border-left:3px solid var(--asst)}
+.meta{font-size:12px;color:var(--muted);margin-top:6px}
+.actions{display:flex;gap:6px;margin-top:8px}
+.actions .small{font-size:12px;padding:5px 8px;border-radius:8px}
+details.ctx{margin-top:8px}
+details.ctx summary{cursor:pointer;color:var(--accent);outline:none}
+.ctx-list{margin-top:6px;padding-left:18px}
+.ctx-item{margin:6px 0;padding:8px;border:1px dashed var(--border);border-radius:8px;background:rgba(255,255,255,.02)}
+.ctx-item mark{background:var(--mark);padding:0 .2em;border-radius:3px}
+.input{
+  display:grid;gap:10px;background:linear-gradient(180deg,var(--panel),var(--panel-2));
+  border:1px solid var(--border);border-radius:16px;padding:12px;box-shadow:var(--shadow)
+}
+.row{display:flex;gap:8px;align-items:center}
+textarea{
+  width:100%;min-height:54px;max-height:220px;resize:none;
+  border:1px solid var(--border);border-radius:12px;padding:12px 12px 12px 44px;
+  background:linear-gradient(180deg, var(--panel-2), var(--panel));color:var(--text);outline:none
+}
+.area-wrap{position:relative;flex:1}
+.area-wrap .hint{position:absolute;left:12px;top:12px;opacity:.6}
+.k-wrap{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+input[type="range"]{width:200px}
+kbd{background:rgba(0,0,0,.25);border:1px solid var(--border);padding:2px 6px;border-radius:6px;font-size:12px}
+.footer{display:flex;gap:8px;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--panel);color:var(--text);padding:10px 14px;border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);opacity:0;transform:translateY(10px);transition:.25s}
+.toast.show{opacity:1;transform:translateY(0)}
+.skel{display:grid;gap:8px}
+.skel .line{height:12px;border-radius:6px;background:linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.02), rgba(255,255,255,.08));background-size:200% 100%;animation:shimmer 1.3s infinite}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.small-note{font-size:12px;color:var(--muted)}
+.copyable{position:relative}
+.copy-btn{
+  position:absolute;top:6px;right:6px;border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--text);
+  font-size:12px;padding:4px 8px;border-radius:8px;cursor:pointer
+}
+.scroll-bottom{
+  position:sticky;bottom:10px;display:flex;justify-content:center;margin-top:-20px;z-index:2
+}
+.scroll-bottom .btn{padding:6px 10px;font-size:12px}
+</style>
+</head>
+<body class="dark">
+<div class="container">
+  <div class="header">
+    <div class="nav">
+      <div class="brand">
+        <div class="logo"></div>
+        <h1>RAG Demo</h1>
+        <span class="badge">Qdrant · Solar</span>
+      </div>
+      <div class="tools">
+        <button class="btn ghost" id="saveMd" title="대화 저장(Markdown)">💾 저장</button>
+        <button class="btn ghost" id="clear" title="대화 지우기">🗑️ 지우기</button>
+        <label class="switch" title="라이트/다크"><span>🌞</span><input id="theme" type="checkbox"><span>🌙</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div id="chat" class="chat"></div>
+
+    <div class="input">
+      <div class="row">
+        <div class="area-wrap">
+          <span class="hint">⌨️</span>
+          <textarea id="q" placeholder="질문을 입력하세요. Enter=전송, Shift+Enter=줄바꿈"></textarea>
+          <button id="paste" class="copy-btn" title="붙여넣기">📋</button>
+        </div>
+        <button id="send" class="btn">⚡ 전송</button>
+      </div>
+      <div class="footer">
+        <div class="k-wrap">
+          <span>Top-K</span>
+          <input id="k" type="range" min="1" max="20" value="5">
+          <span id="kVal">5</span>
+          <span class="small-note">/ask 로 POST { q, k }</span>
+        </div>
+        <div class="small-note">모델: 서버 설정(기본 solar-pro2)</div>
+      </div>
+    </div>
+
+    <div class="scroll-bottom"><button id="jump" class="btn secondary">⬇️ 맨 아래</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast">복사 완료</div>
+
+<script>
+const $ = (s, p=document)=>p.querySelector(s);
+const chat = $('#chat'), qEl = $('#q'), sendBtn = $('#send'), kEl = $('#k'), kVal = $('#kVal');
+const theme = $('#theme'), toast = $('#toast'), jump = $('#jump'), clearBtn = $('#clear'), saveMd = $('#saveMd'), pasteBtn=$('#paste');
+
+let history = JSON.parse(localStorage.getItem('rag_chat_hist')||'[]');
+let lastUser = null;
+
+function escapeHTML(s){return s.replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]))}
+function toMarkdownHTML(txt){
+  // 최소 마크다운 처리: 코드블록, 인라인코드, 굵게/이탤릭, 링크, 줄바꿈
+  let h = escapeHTML(txt);
+  h = h.replace(/```([\s\S]*?)```/g, (_,code)=>`<pre class="copyable"><button class="copy-btn">복사</button><code>${code.replace(/</g,'&lt;')}</code></pre>`);
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  h = h.replace(/\n/g, '<br>');
+  return h;
+}
+function highlight(text, query){
+  const words = (query||'').toLowerCase().split(/\s+/).filter(w=>w.length>1);
+  let h = escapeHTML(text);
+  for(const w of words){
+    const re = new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');
+    h = h.replace(re, '<mark>$1</mark>');
+  }
+  return h;
+}
+function toastShow(msg='완료'){
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(()=>toast.classList.remove('show'), 1200);
+}
+function saveState(){ localStorage.setItem('rag_chat_hist', JSON.stringify(history)); }
+function autoScroll(){ chat.scrollTop = chat.scrollHeight; }
+
+function msgEl(role, html, ctxArr=null, qText=''){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + (role==='user'?'user':'asst');
+  const av = document.createElement('div'); av.className='avatar'; av.textContent = role==='user'?'🧑':'🤖';
+  const bub = document.createElement('div'); bub.className='bubble';
+  const content = document.createElement('div'); content.className='content'; content.innerHTML = html;
+  bub.appendChild(content);
+
+  if(role==='assistant'){
+    const meta = document.createElement('div'); meta.className='meta'; meta.textContent = '응답 생성됨';
+    bub.appendChild(meta);
+    if (ctxArr && ctxArr.length){
+      const det = document.createElement('details'); det.className='ctx'; det.open=false;
+      const sum = document.createElement('summary'); sum.textContent = `컨텍스트 보기 (Top-K=${ctxArr.length})`;
+      det.appendChild(sum);
+      const ol = document.createElement('ol'); ol.className='ctx-list';
+      ctxArr.forEach(t=>{
+        const li = document.createElement('li'); li.className='ctx-item';
+        li.innerHTML = highlight(t, qText);
+        ol.appendChild(li);
+      });
+      det.appendChild(ol);
+      bub.appendChild(det);
+    }
+    const actions = document.createElement('div'); actions.className='actions';
+    const copyBtn = document.createElement('button'); copyBtn.className='btn small'; copyBtn.textContent='📋 복사';
+    copyBtn.onclick=()=>{
+      const tmp = document.createElement('textarea');
+      tmp.value = content.innerText; document.body.appendChild(tmp); tmp.select(); document.execCommand('copy'); tmp.remove();
+      toastShow('답변 복사됨');
+    };
+    const regenBtn = document.createElement('button'); regenBtn.className='btn small secondary'; regenBtn.textContent='🔁 다시생성';
+    regenBtn.onclick=()=>{ if(lastUser){ sendAsk(lastUser.text, lastUser.k); } };
+    actions.append(copyBtn, regenBtn); bub.appendChild(actions);
+  }
+  wrap.append(av, bub);
+  return wrap;
+}
+
+function skeleton(){
+  const wrap = document.createElement('div'); wrap.className='msg asst';
+  const av = document.createElement('div'); av.className='avatar'; av.textContent='🤖';
+  const bub = document.createElement('div'); bub.className='bubble';
+  const sk = document.createElement('div'); sk.className='skel';
+  for(let i=0;i<4;i++){ const ln = document.createElement('div'); ln.className='line'; ln.style.width=(60+Math.random()*35)+'%'; sk.appendChild(ln);}
+  bub.appendChild(sk); wrap.append(av,bub); return wrap;
+}
+
+function renderHistory(){
+  chat.innerHTML='';
+  for(const m of history){
+    const html = toMarkdownHTML(m.content);
+    chat.appendChild(msgEl(m.role, html, m.context, m.query||''));
+  }
+  autoScroll();
+}
+
+function typewriter(el, text, done){
+  let i=0; const tick=()=>{ 
+    el.innerText = text.slice(0, i+=Math.max(1, Math.floor(text.length/150))); 
+    autoScroll();
+    if(i<text.length) setTimeout(tick, 15); else done&&done();
+  }; tick();
+}
+
+async function sendAsk(text, k){
+  if(!text.trim()) return;
+  const userMsg = {role:'user', content:text};
+  history.push(userMsg); lastUser = {text, k}; saveState();
+  chat.appendChild(msgEl('user', toMarkdownHTML(text)));
+  autoScroll();
+
+  const sk = skeleton(); chat.appendChild(sk); autoScroll();
+  try{
+    const r = await fetch('/ask',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q:text, k})});
+    const j = await r.json();
+    sk.remove();
+    const asst = msgEl('assistant', '<span class="small-note">생성 중…</span>', j.context, text);
+    const content = asst.querySelector('.content');
+    chat.appendChild(asst); autoScroll();
+
+    // 타입라이터 후 마크다운 변환
+    typewriter(content, j.answer||'', ()=>{
+      content.innerHTML = toMarkdownHTML(j.answer||'(no answer)');
+      // 코드블록 복사 버튼 wiring
+      content.querySelectorAll('.copyable .copy-btn').forEach(b=>{
+        b.onclick=()=>{
+          const code = b.parentElement.querySelector('code').innerText;
+          navigator.clipboard.writeText(code).then(()=>toastShow('코드 복사됨'));
+        };
+      });
+    });
+
+    history.push({role:'assistant', content:j.answer||'', context:j.context||[], query:text});
+    saveState();
+  }catch(e){
+    sk.remove();
+    const err = `요청 실패: ${e}`;
+    history.push({role:'assistant', content:err});
+    chat.appendChild(msgEl('assistant', toMarkdownHTML(err)));
+    saveState(); autoScroll();
+  }
+}
+
+sendBtn.onclick = ()=> sendAsk(qEl.value, parseInt(kEl.value)||5);
+qEl.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendAsk(qEl.value, parseInt(kEl.value)||5); }
+});
+qEl.addEventListener('input', ()=>{
+  qEl.style.height='auto'; qEl.style.height=Math.min(qEl.scrollHeight, 220)+'px';
+});
+kEl.oninput = ()=> kVal.textContent = kEl.value;
+jump.onclick = autoScroll;
+clearBtn.onclick = ()=>{ history=[]; saveState(); renderHistory(); }
+saveMd.onclick = ()=>{
+  const lines = history.map(m => (m.role==='user'?'### User\n':'### Assistant\n') + m.content).join('\n\n');
+  const blob = new Blob([lines], {type:'text/markdown'}); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='chat.md'; a.click(); URL.revokeObjectURL(url);
+};
+pasteBtn.onclick = async ()=>{ try{ const txt = await navigator.clipboard.readText(); qEl.value = txt; qEl.dispatchEvent(new Event('input')); toastShow('붙여넣기 완료'); }catch{} };
+
+(function init(){
+  // 테마
+  const pref = localStorage.getItem('rag_theme')||'dark';
+  if(pref==='light'){ document.body.classList.remove('dark'); document.body.classList.add('light'); theme.checked=false; }
+  else { theme.checked=true; }
+  theme.onchange = ()=>{
+    if(theme.checked){ document.body.classList.remove('light'); document.body.classList.add('dark'); localStorage.setItem('rag_theme','dark'); }
+    else { document.body.classList.remove('dark'); document.body.classList.add('light'); localStorage.setItem('rag_theme','light'); }
+  };
+  // 히스토리 복원
+  renderHistory();
+})();
+</script>
+</body>
+</html>

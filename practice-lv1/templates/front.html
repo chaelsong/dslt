@@ -1,0 +1,37 @@
+<!-- templates/front.html -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Simple OLS demo</title>
+</head>
+<body>
+  <h2>Simple OLS (enter comma-separated numbers)</h2>
+  <label>X values:</label><br/>
+  <input id="x" style="width:400px" placeholder="e.g. 1,2,3,4"/><br/><br/>
+  <label>Y values:</label><br/>
+  <input id="y" style="width:400px" placeholder="e.g. 2,4,6,8"/><br/><br/>
+  <button id="go">Compute OLS</button>
+
+  <h3>Result</h3>
+  <pre id="out">(no result yet)</pre>
+
+  <script>
+    document.getElementById("go").addEventListener("click", async () => {
+      const x = document.getElementById("x").value;
+      const y = document.getElementById("y").value;
+      const res = await fetch("/predict", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({x, y})
+      });
+      const j = await res.json();
+      if (res.ok) {
+        document.getElementById("out").textContent = JSON.stringify(j, null, 2);
+      } else {
+        document.getElementById("out").textContent = "Error:\n" + JSON.stringify(j, null, 2);
+      }
+    });
+  </script>
+</body>
+</html>
